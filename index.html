@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gem Monsters</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#FFF7F7"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--fg:#1d1b2e;--mut:#8a86a3;--acc:#6c4cf5;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;height:100%;background:#FFF7F7;color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.view{display:none;height:100%;flex-direction:column}.view.on{display:flex}
+.mut{color:var(--mut);font-size:14px}
+#home header{text-align:center;padding:8px 0 2px;font-size:22px;font-weight:700}
+#list{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:6px 9vw 100px;align-content:start}
+.it{aspect-ratio:1;display:flex;align-items:center;justify-content:center;position:relative}
+.it .n{position:absolute;top:0;left:1px;font-size:8px;color:#aaa}
+.it .q{font-size:24px;font-weight:700;color:#c4c2d0}
+.it canvas,.it img{width:92%;height:92%;object-fit:contain}
+.pop canvas,.pop img{animation:pop .6s ease-out}
+@keyframes pop{0%{transform:scale(.2)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(255,247,247,0),#FFF7F7 40%);display:flex;justify-content:center}
+#game header{padding:10px 16px 4px;display:flex;align-items:center;justify-content:space-between}
+button.big{background:var(--acc);color:#fff;border:0;border-radius:28px;padding:14px 32px;font-size:17px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+button.back{background:none;border:0;color:var(--fg);font-size:16px;padding:6px 0}
+#gw{display:flex;justify-content:center;padding:4px 0}
+#grid{display:grid;grid-template-columns:repeat(25,1fr);width:min(96vw,440px)}
+.c{aspect-ratio:1;position:relative;background:var(--t)}
+.c.e::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.22);clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+.c.z{background:none}
+.c.hl{box-shadow:inset 0 0 0 2px var(--acc),inset 0 0 0 3px #fff}
+.bead{position:absolute;inset:0;transition:transform .15s;--o:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%)}
+.bead::before,.bead::after{content:"";position:absolute;clip-path:var(--o)}
+.bead::before{inset:0;background:linear-gradient(135deg,color-mix(in srgb,var(--b) 80%,#fff),color-mix(in srgb,var(--b) 68%,#000))}
+.bead::after{inset:15%;background:linear-gradient(135deg,color-mix(in srgb,var(--b) 70%,#fff),var(--b) 60%)}
+.fly{z-index:50;pointer-events:none;transition:none}
+.bead.ok{animation:pop .3s}
+.bead.sel{transform:translateY(-3px) scale(1.3);z-index:2;filter:drop-shadow(0 4px 3px rgba(0,0,0,.5))}
+#tray{margin:12px auto 0;width:min(96vw,440px);background:#f1edff;border-radius:18px;padding:10px;display:grid;grid-template-columns:repeat(11,1fr);gap:4px}
+#tray.hl{outline:3px dashed var(--acc)}#tray.shake{animation:shake .4s}
+.slot{aspect-ratio:1;border-radius:50%;background:rgba(108,76,245,.13);position:relative}
+.slot .bead{inset:0}
+#tl{text-align:center;padding:6px}
+#ov{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.55);z-index:30;color:#fff}
+#ov img{object-fit:contain;image-rendering:pixelated}
+#ov canvas,#ov img{width:min(70vw,300px);height:min(70vw,300px);animation:pop .6s ease-out}
+#ov.out canvas,#ov.out img{animation:shrink .8s ease-in forwards}#ov.out{background:transparent;transition:background .8s}#ov.out h2{opacity:0;transition:opacity .3s}
+@keyframes shrink{to{transform:translateY(-35vh) scale(.1);opacity:0}}
+</style></head><body>
+<section id="home" class="view on">
+<header id="prog"></header>
+<div id="list"></div>
+<div id="bar"><button class="big" id="newb">Nouveau niveau</button></div>
+</section>
+<section id="game" class="view">
+<header><button class="back" id="back">← Menu</button><span class="mut" id="gt"></span></header>
+<div id="gw"><div id="grid"></div></div>
+<div id="tray"></div>
+<div id="tl" class="mut"></div>
+</section>
+<div id="ov"><canvas id="ovc"></canvas><img id="ovi" alt=""><h2 id="ovn"></h2></div>
+<script>
+let W=25,N=151,KEY="gemmonsters5",LV=[];
+let save={done:[],cur:null,st:null};
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(save))}catch(e){}};
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const hsl=(h,s,l)=>`hsl(${Math.round(h)%360} ${s}% ${l}%)`;
+const SY=["ka","mo","ri","tu","zel","ba","fyn","lo","pix","dra","nu","vel","sho","mi","gor","qui","ta","bel"];
+function gen(id){
+ const r=rng(id*7919+13),R=(a,b)=>a+Math.floor(r()*(b-a+1)),h=r()*360;
+ const n=25+2*R(0,2),C=(n-1)/2,sc=n/25,q=Math.round;
+ const col=[null,hsl(h,65,55),hsl(h,65,38),hsl(h+25+r()*30,70,82),hsl(h+150+r()*60,80,55),"#2b2438","#ffffff","#ff8fa8"];
+ const m=Array.from({length:n},()=>Array(n).fill(0));
+ const ell=(cy,rx,ry,d0)=>{for(let y=0;y<n;y++)for(let x=0;x<=C;x++)if(((C-x-d0)/rx)**2+((y-cy)/ry)**2<=1)m[y][x]=1};
+ const hcy=q(R(8,9)*sc),hrx=R(6,8)*sc,hry=R(5,6)*sc,bcy=17*sc,brx=R(4,6)*sc,bry=R(4,5)*sc;
+ ell(hcy,hrx,hry,0);ell(bcy,brx,bry,0);
+ if(r()<.8)ell(16*sc,2*sc,3*sc,brx+sc);
+ ell(22*sc,2.5*sc,1.8*sc,R(2,3)*sc);
+ const top=q(hcy-hry),ex=q(hrx-R(2,3)*sc),eh=Math.min(q(R(3,6)*sc),top-1);
+ for(let i=0;i<eh;i++){const w=q(2*sc*(1-i/eh));for(let d=ex-w;d<=ex+w;d++)if(d>=0)m[top+1-i][C-d]=1}
+ for(let y=0;y<n;y++)for(let x=0;x<C;x++)m[y][2*C-x]=m[y][x];
+ const f=(y,x)=>y>=0&&x>=0&&y<n&&x<n&&m[y][x];
+ const E=m.map((row,y)=>row.map((v,x)=>{if(!v)return 0;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(!f(y+a,x+b))return 1;return 0}));
+ const g=m.map((row,y)=>row.map((v,x)=>!v?0:E[y][x]?5:(E[y+1]&&E[y+1][x]?2:1)));
+ const p=R(0,2);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  if(!m[y][x]||E[y][x])continue;const d=Math.abs(x-C);
+  if(y>hcy+hry-1&&(d/(brx-1.8))**2+((y-bcy-.5)/(bry-1.5))**2<=1&&g[y][x]<3)g[y][x]=3;
+  if(g[y][x]===1){
+   if(p===0&&d+Math.abs(y-(top+2))<=2)g[y][x]=4;
+   if(p===1&&(d*7+y*13+id*5)%9===0)g[y][x]=4;
+   if(p===2&&y>hcy+hry&&y%3===0)g[y][x]=4;
+  }
+ }
+ const ey=hcy,ed=q(R(2,3)*sc);
+ const set=(y,d,v)=>{for(const x of[C-d,C+d])if(f(y,x))g[y][x]=v};
+ for(let y=ey-1;y<=ey+1;y++)for(let d=ed-1;d<=ed+1;d++)set(y,d,6);
+ set(ey,ed,5);set(ey+1,ed,5);set(ey+3,0,5);set(ey+3,1,5);set(ey+2,2,5);set(ey+1,ed+2,7);set(ey+2,ed+2,7);
+ const used=[...new Set(g.flat().filter(v=>v))].sort((a,b)=>a-b);
+ const map={};used.forEach((u,i)=>map[u]=i+1);
+ const grid=g.map(row=>row.map(v=>v?map[v]:0));
+ const name=SY[R(0,SY.length-1)]+SY[R(0,SY.length-1)]+SY[R(0,SY.length-1)];
+ return{n,grid,pal:used.map(u=>col[u]),name:name[0].toUpperCase()+name.slice(1)};
+}
+function draw(cv,s){const PX=200/s.n;cv.width=cv.height=200;const c=cv.getContext("2d");s.grid.forEach((row,y)=>row.forEach((v,x)=>{if(v){c.fillStyle=s.pal[v-1];c.beginPath();c.arc(x*PX+PX/2,y*PX+PX/2,PX/2,0,7);c.fill()}}))}
+const $=i=>document.getElementById(i);
+function show(v){document.querySelectorAll(".view").forEach(e=>e.classList.toggle("on",e.id===v))}
+const pad=n=>String(n).padStart(LV.length>999?4:3,"0");
+function home(popId){
+ const L=$("list");L.innerHTML="";
+ LV.forEach(lv=>{
+  const i=lv.id,d=document.createElement("div");d.className="it";d.id="it"+i;
+  d.innerHTML=`<span class="n">${pad(i)}</span>`;
+  if(save.done.includes(i)){
+   let el;if(lv.src){el=document.createElement("img");el.src=lv.src;el.alt=""}else{el=document.createElement("canvas");draw(el,gen(i))}
+   d.appendChild(el);if(i===popId)d.classList.add("pop")}
+  else d.insertAdjacentHTML("beforeend",'<span class="q">?</span>');
+  L.appendChild(d);
+ });
+ $("prog").textContent=save.done.length+" / "+LV.length;
+ $("newb").textContent=save.cur?"Continuer le niveau":(save.done.length>=LV.length?"Collection complète !":"Nouveau niveau");
+ $("newb").disabled=!save.cur&&save.done.length>=LV.length;
+ show("home");
+ if(popId){const t=$("it"+popId);t&&t.scrollIntoView({block:"center"})}
+}
+let S,T,cells,tray,cur,base,sel=null;
+function init(){
+ const idx=[];T.forEach((v,i)=>v&&idx.push(i));
+ const b=idx.map(i=>T[i]);
+ for(let i=b.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[b[i],b[j]]=[b[j],b[i]]}
+ for(let a=0;a<b.length;a++)if(b[a]===T[idx[a]])for(let j=0;j<b.length;j++)if(b[j]!==T[idx[a]]&&b[a]!==T[idx[j]]){[b[a],b[j]]=[b[j],b[a]];break}
+ const c=Array(W*W).fill(0);idx.forEach((ci,n)=>c[ci]=b[n]);
+ return{cells:c,tray:[]};
+}
+async function fromImage(src){
+ const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=src});
+ const w=img.naturalWidth,h=img.naturalHeight,cv=document.createElement("canvas");cv.width=w;cv.height=h;
+ const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0);
+ const d=cx.getImageData(0,0,w,h).data;
+ let opaque=true;for(let i=3;i<d.length;i+=4)if(d[i]<250){opaque=false;break}
+ if(opaque){const g=[d[0],d[1],d[2]];for(let i=0;i<d.length;i+=4)if(Math.abs(d[i]-g[0])+Math.abs(d[i+1]-g[1])+Math.abs(d[i+2]-g[2])<40)d[i+3]=0}
+ let x0=w,y0=h,x1=-1,y1=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(d[(y*w+x)*4+3]>128){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+ if(x1<0)throw 0;
+ const bw=x1-x0+1,bh=y1-y0+1,side=Math.max(bw,bh),n=Math.min(30,Math.max(25,Math.round(side/3.2)));
+ const cs=side/n,ox=x0-(side-bw)/2,oy=y0-(side-bh)/2,z=()=>new Float64Array(n*n);
+ const A=z(),Cn=z(),Rr=z(),Gg=z(),Bb=z();
+ for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+  const k=Math.min(n-1,Math.floor((y-oy)/cs))*n+Math.min(n-1,Math.floor((x-ox)/cs)),j=(y*w+x)*4,a=d[j+3]/255;
+  Cn[k]++;A[k]+=a;Rr[k]+=d[j]*a;Gg[k]+=d[j+1]*a;Bb[k]+=d[j+2]*a}
+ const pts=[];
+ for(let k=0;k<n*n;k++)if(Cn[k]&&A[k]/Cn[k]>=.5)pts.push({k,c:[Rr[k]/A[k],Gg[k]/A[k],Bb[k]/A[k]]});
+ const ds=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+ const K=Math.min(8,pts.length),cen=[pts[0].c.slice()];
+ while(cen.length<K){let best=0,bd=-1;pts.forEach((p,i)=>{const m=Math.min(...cen.map(c=>ds(c,p.c)));if(m>bd){bd=m;best=i}});cen.push(pts[best].c.slice())}
+ const near=p=>{let b=0,bd=1e18;cen.forEach((c,i)=>{const v=ds(c,p.c);if(v<bd){bd=v;b=i}});return b};
+ for(let it=0;it<6;it++){
+  const sm=cen.map(()=>[0,0,0,0]);
+  pts.forEach(p=>{const i=near(p);p.l=i;sm[i][0]+=p.c[0];sm[i][1]+=p.c[1];sm[i][2]+=p.c[2];sm[i][3]++});
+  sm.forEach((v,i)=>{if(v[3])cen[i]=[v[0]/v[3],v[1]/v[3],v[2]/v[3]]});
+ }
+ pts.forEach(p=>p.l=near(p));
+ const used=[...new Set(pts.map(p=>p.l))],mp={};used.forEach((u,i)=>mp[u]=i+1);
+ const grid=Array.from({length:n},()=>Array(n).fill(0));
+ pts.forEach(p=>{grid[Math.floor(p.k/n)][p.k%n]=mp[p.l]});
+ return{n,grid,pal:used.map(u=>`rgb(${cen[u].map(Math.round).join(",")})`),name:""};
+}
+async function start(){
+ if(!save.cur){
+  const rest=LV.filter(l=>!save.done.includes(l.id));
+  if(!rest.length)return;
+  save.cur=rest[Math.floor(Math.random()*rest.length)].id;save.st=null;
+ }
+ cur=save.cur;const lv=LV.find(l=>l.id===cur);
+ try{S=lv.src?await fromImage(lv.src):gen(cur)}catch(e){alert("Image illisible : "+lv.src);save.cur=null;save.st=null;persist();return}
+ S.src=lv.src;W=S.n;T=S.grid.flat();sel=null;
+ base=Math.max(8,Math.round(T.filter(Boolean).length/25));
+ if(!save.st||save.st.cells.length!==W*W)save.st=init();
+ persist();cells=save.st.cells;tray=save.st.tray;
+ render();show("game");
+}
+function capacity(){
+ const tot={},okc={};let n=0;
+ T.forEach((t,i)=>{if(t){tot[t]=(tot[t]||0)+1;if(cells[i]===t)okc[t]=(okc[t]||0)+1}});
+ for(const c in tot)if(tot[c]===okc[c])n++;
+ return base+4*n;
+}
+function render(){
+ const G=$("grid");G.innerHTML="";G.style.gridTemplateColumns="repeat("+W+",1fr)";let ok=0,tot=0;
+ const ss=new Set(sel&&sel.from==="c"?sel.list:[]);
+ for(let i=0;i<W*W;i++){
+  const t=T[i],d=document.createElement("div");
+  if(!t){d.className="c z";G.appendChild(d);continue}
+  tot++;d.className="c";d.dataset.i=i;d.style.setProperty("--t",S.pal[t-1]);
+  const b=cells[i];
+  if(b){const e=document.createElement("div");e.className="bead";e.style.setProperty("--b",S.pal[b-1]);
+   if(b===t){ok++;e.classList.add("ok")}else if(ss.has(i))e.classList.add("sel");
+   d.appendChild(e)}
+  else{d.classList.add("e");if(sel&&sel.k===t)d.classList.add("hl")}
+  G.appendChild(d);
+ }
+ const cap=capacity(),TR=$("tray");TR.innerHTML="";
+ TR.classList.toggle("hl",!!sel&&sel.from==="c");
+ for(let j=0;j<cap;j++){
+  const s=document.createElement("div");s.className="slot";
+  if(tray[j]){const e=document.createElement("div");e.className="bead";e.style.setProperty("--b",S.pal[tray[j]-1]);e.dataset.t=j;
+   if(sel&&sel.from==="t"&&sel.k===tray[j])e.classList.add("sel");s.appendChild(e)}
+  TR.appendChild(s);
+ }
+ $("tl").textContent="Stockage : "+tray.length+" / "+cap+" (encore "+(cap-tray.length)+" libres)";
+ $("gt").textContent="#"+pad(cur)+" · "+ok+" / "+tot;
+ return ok===tot;
+}
+function commit(){sel=null;save.st={cells,tray};persist();if(render())win()}
+function snow(i){
+ const k=cells[i],seen=new Set([i]),q=[i];
+ for(let h=0;h<q.length;h++){const y=q[h]/W|0,x=q[h]%W;
+  for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const ny=y+a,nx=x+b;if(ny<0||nx<0||ny>=W||nx>=W)continue;
+   const n=ny*W+nx;if(!seen.has(n)&&cells[n]===k&&T[n]!==k){seen.add(n);q.push(n)}}}
+ return q;
+}
+let busy=false;
+const cellEl=i=>$("grid").querySelector('[data-i="'+i+'"]');
+const rectOf=l=>(l.t==="c"?cellEl(l.i):$("tray").children[l.j]).getBoundingClientRect();
+function go(moves,mutate){
+ busy=true;const fr=moves.map(m=>rectOf(m.f));
+ mutate();sel=null;save.st={cells,tray};persist();const won=render();
+ const n=moves.length,gap=Math.min(70,1200/n);let left=n;
+ const px=r=>({left:r.left+"px",top:r.top+"px",width:r.width+"px",height:r.height+"px"});
+ moves.forEach((m,x)=>{
+  const dest=m.t.t==="c"?cellEl(m.t.i):$("tray").children[m.t.j],b=dest.querySelector(".bead");
+  if(b)b.style.visibility="hidden";
+  const f=fr[x],o=dest.getBoundingClientRect(),fl=document.createElement("div");
+  fl.className="bead fly";fl.style.setProperty("--b",S.pal[m.k-1]);
+  Object.assign(fl.style,px(f),{position:"fixed",right:"auto",bottom:"auto"});
+  document.body.appendChild(fl);
+  fl.animate([px(f),px(o)],{duration:400,delay:x*gap,easing:"ease-in-out",fill:"both"}).onfinish=()=>{
+   fl.remove();if(b)b.style.visibility="";
+   if(--left===0){busy=false;if(won)win()}};
+ });
+}
+$("grid").onclick=e=>{
+ if(busy)return;
+ const c=e.target.closest(".c[data-i]");
+ if(!c){sel=null;render();return}
+ const i=+c.dataset.i,t=T[i],b=cells[i];
+ if(!b){
+  if(sel&&sel.k===t){
+   const holes=[i],seen=new Set([i]);
+   for(let h=0;h<holes.length;h++){const y=holes[h]/W|0,x=holes[h]%W;
+    for(let a=-1;a<=1;a++)for(let d=-1;d<=1;d++){const ny=y+a,nx=x+d;if(ny<0||nx<0||ny>=W||nx>=W)continue;
+     const q=ny*W+nx;if(!seen.has(q)&&T[q]===t&&!cells[q]){seen.add(q);holes.push(q)}}}
+   const s=sel,n=Math.min(s.list.length,holes.length),mv=[];
+   for(let j=0;j<n;j++)mv.push({k:t,f:s.from==="c"?{t:"c",i:s.list[j]}:{t:"t",j:s.list[j]},t:{t:"c",i:holes[j]}});
+   go(mv,()=>{
+    if(s.from==="c")for(let j=0;j<n;j++){cells[s.list[j]]=0;cells[holes[j]]=t}
+    else{const rm=new Set(s.list.slice(0,n));tray=tray.filter((v,j)=>!rm.has(j));for(let j=0;j<n;j++)cells[holes[j]]=t}
+   });
+  }else{sel=null;render()}
+  return;
+ }
+ if(b===t||(sel&&sel.from==="c"&&sel.list.includes(i))){sel=null;render();return}
+ sel={from:"c",k:b,list:snow(i)};render();
+};
+$("tray").onclick=e=>{
+ if(busy)return;
+ if(sel&&sel.from==="c"){
+  const s=sel,n=Math.min(capacity()-tray.length,s.list.length);
+  if(n<=0){const t=$("tray");t.classList.remove("shake");void t.offsetWidth;t.classList.add("shake");return}
+  const L=tray.length,mv=[];
+  for(let j=0;j<n;j++)mv.push({k:s.k,f:{t:"c",i:s.list[j]},t:{t:"t",j:L+j}});
+  go(mv,()=>{for(let j=0;j<n;j++){cells[s.list[j]]=0;tray.push(s.k)}});
+  return;
+ }
+ const s=e.target.closest(".bead");
+ if(s){const k=tray[+s.dataset.t];
+  if(sel&&sel.from==="t"&&sel.k===k)sel=null;
+  else sel={from:"t",k,list:tray.map((v,j)=>v===k?j:-1).filter(j=>j>=0)};
+ }else sel=null;
+ render();
+};
+function win(){
+ const o=$("ov"),im=S.src;$("ovi").style.display=im?"block":"none";$("ovc").style.display=im?"none":"block";if(im)$("ovi").src=im;else draw($("ovc"),S);$("ovn").textContent="#"+pad(cur)+(S.name?" · "+S.name:"");
+ o.classList.remove("out");o.style.display="flex";
+ setTimeout(()=>o.classList.add("out"),1400);
+ setTimeout(()=>{
+  o.style.display="none";
+  if(!save.done.includes(cur))save.done.push(cur);
+  const id=cur;save.cur=null;save.st=null;persist();home(id);
+ },2250);
+}
+$("newb").onclick=start;
+$("back").onclick=()=>{if(!busy)home()};
+async function boot(){
+ try{const r=await fetch("images/list.json",{cache:"no-cache"});if(r.ok){const j=await r.json();
+  LV=(j.files||j).map(f=>({id:parseInt(f,10),src:"images/"+f})).filter(l=>l.id>0).sort((a,b)=>a.id-b.id)}}catch(e){}
+ if(LV.length)KEY="gemmonsters-img1";else LV=Array.from({length:N},(_,i)=>({id:i+1,src:null}));
+ try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.done)save=s}catch(e){}
+ try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+ if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+ home();
+}
+boot();
+</script></body></html>
