@@ -1,5 +1,5 @@
 // Incrémente V quand tu changes les images ou le jeu, pour forcer la mise à jour du cache
-const V="gm-v1",SHELL=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png"];
+const V="gm-v3",SHELL=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil((async()=>{
  const c=await caches.open(V);await c.addAll(SHELL);
  try{
