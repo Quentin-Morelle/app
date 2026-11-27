@@ -305,7 +305,7 @@ $("game").addEventListener("click",e=>{
  if(busy||!sel)return;
  if(e.target.closest("#tray")||e.target.closest(".c[data-i]")||e.target.closest("button"))return;
  sel=null;render();
-});
+},true);
 function win(){
  const o=$("ov"),im=S.src;$("ovi").style.display=im?"block":"none";$("ovc").style.display=im?"none":"block";if(im)$("ovi").src=im;else draw($("ovc"),S);$("ovn").textContent="#"+pad(cur)+(S.name?" · "+S.name:"");
  o.classList.remove("out");o.style.display="flex";
