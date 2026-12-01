@@ -18,6 +18,7 @@ html,body{margin:0;height:100%;background:#FFF7F7;color:var(--fg);font-family:sy
 .pop canvas,.pop img{animation:pop .6s ease-out}
 @keyframes pop{0%{transform:scale(.2)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
 @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+#ver{position:fixed;left:8px;bottom:calc(4px + env(safe-area-inset-bottom,0px));font-size:10px;color:#bbb;z-index:5}
 #bar{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(255,247,247,0),#FFF7F7 40%);display:flex;justify-content:center}
 #game header{padding:10px 16px 4px;display:flex;align-items:center;justify-content:space-between}
 button.big{background:var(--acc);color:#fff;border:0;border-radius:28px;padding:14px 32px;font-size:17px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25)}
@@ -50,6 +51,7 @@ button.back{background:none;border:0;color:var(--fg);font-size:16px;padding:6px 
 <section id="home" class="view on">
 <header id="prog"></header>
 <div id="list"></div>
+<div id="ver">v4</div>
 <div id="bar"><button class="big" id="newb">Nouveau niveau</button></div>
 </section>
 <section id="game" class="view">
@@ -255,11 +257,29 @@ function go(moves,mutate,next){
    if(--left===0){busy=false;if(won)win()}};
  });
 }
+function pick(e){
+ const r=$("grid").getBoundingClientRect(),t0=e.target.closest(".c[data-i]");
+ if(!(r.width>0)||!(e.clientX>0||e.clientY>0))return t0?+t0.dataset.i:null;
+ const cs=r.width/W,fx=(e.clientX-r.left)/cs,fy=(e.clientY-r.top)/cs,col=Math.floor(fx),row=Math.floor(fy);
+ if(col<0||row<0||col>=W||row>=W)return null;
+ const nat=row*W+col;
+ if(sel&&T[nat]&&!cells[nat]&&T[nat]===sel.k)return nat;
+ if(T[nat]&&Math.abs(fx-col-.5)<=.3&&Math.abs(fy-row-.5)<=.3)return nat;
+ let best=null,bd=1e9;
+ if(sel)for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){
+  const cr=row+a,cc=col+b;if(cr<0||cc<0||cr>=W||cc>=W)continue;
+  const i=cr*W+cc;if(T[i]!==sel.k||cells[i])continue;
+  const ex=fx-cc-.5,ey=fy-cr-.5;
+  if(Math.abs(ex)<=.72&&Math.abs(ey)<=.72){const d=ex*ex+ey*ey;if(d<bd){bd=d;best=i}}
+ }
+ if(best!==null)return best;
+ return T[nat]?nat:null;
+}
 $("grid").onclick=e=>{
  if(busy)return;
- const c=e.target.closest(".c[data-i]");
- if(!c)return;
- const i=+c.dataset.i,t=T[i],b=cells[i];
+ const i=pick(e);
+ if(i===null)return;
+ const t=T[i],b=cells[i];
  if(!b){
   if(sel&&sel.k===t){
    const holes=[i],seen=new Set([i]);
@@ -303,7 +323,7 @@ $("tray").onclick=e=>{
 };
 $("game").addEventListener("click",e=>{
  if(busy||!sel)return;
- if(e.target.closest("#tray")||e.target.closest(".c[data-i]")||e.target.closest("button"))return;
+ if(e.target.closest("#tray")||e.target.closest(".c[data-i]")||e.target.closest("button")||pick(e)!==null)return;
  sel=null;render();
 },true);
 function win(){
